@@ -75,20 +75,20 @@ void main() {
   // Feathered tips everywhere, crisp ones only beside the centre line
   float crisp = uMeet * smoothstep(0.38, 0.47, p.x / uSize.x);
 
-  // The dark logo sits on the ribbons in the top left corner of the hero, so the
-  // gradient runs slower there and stays in the lighter blues.
-  float ease = 1.0;
-  if (side == 0) ease -= 0.58 * uLogo * (1.0 - smoothstep(0.45, 1.5, length((p - vec2(130.0, 50.0)) / vec2(170.0, 120.0))));
-
   if (p.x < uMaxReach) {
     for (int i = 0; i < COUNT; i++) {
       vec3 tone = uTone[side + i];
       vec4 r = uShape[side + i];
+      if (r.w < 4.0) continue;  // fully retracted
       float lift = tone.z;
       float up = clamp(lift, 0.0, 1.2);
       // Lifted ribbons come closer, so they grow, but keep their place in the stack
       float halfWidth = uHalfWidth * (1.0 + 0.34 * lift);
       vec2 d = p - vec2(-12.0, r.x);
+      // The dark logo sits on the ribbons in the hero. Those passing near it, and
+      // their mirror images, run a slower gradient that stays in the lighter blues.
+      float toLogo = abs(r.y * (50.0 - r.x) - r.z * 142.0);
+      float ease = 1.0 - 0.56 * uLogo * (1.0 - smoothstep(50.0, 260.0, toLogo));
       float along = dot(d, r.yz);
       float across = r.y * d.y - r.z * d.x;
       float gap = abs(across) - halfWidth;

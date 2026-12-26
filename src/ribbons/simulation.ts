@@ -8,8 +8,16 @@ const smoothstep = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t)
 }
 
+/** Final section, in screen heights: where the V starts at the sides, and where
+ * the first ribbon that reaches the centre leaves the side. */
+const V_TOP = -0.1
+const JOIN = 0.47
+
 /** +1: the ribbon points down into the page. -1: it points up. */
 type Pose = 1 | -1
+
+/** Both sides point up while the hero is in view. */
+const HOME: Pose = -1
 
 interface Ribbon {
   pose: Pose
@@ -25,7 +33,6 @@ interface Ribbon {
 }
 
 interface Side {
-  home: Pose
   pose: Pose
   /** Seconds since the pose last changed; drives the ripple through the fan. */
   sincePose: number
@@ -73,14 +80,13 @@ export class RibbonSimulation {
   private settled = false
 
   constructor() {
-    this.sides = ([1, -1] as Pose[]).map((home) => ({
-      home,
-      pose: home,
+    this.sides = [0, 1].map(() => ({
+      pose: HOME,
       sincePose: Infinity,
       offset: 0,
       touched: -1,
       ribbons: Array.from({ length: COUNT }, () => ({
-        pose: home,
+        pose: HOME,
         angle: 0,
         angleVelocity: 0,
         phase: 0,
@@ -159,22 +165,22 @@ export class RibbonSimulation {
   }
 
   /**
-   * Where a ribbon goes at the end of the page. The top ribbon's upper edge runs
-   * straight from the screen corner to a point on the centre line, so the two
-   * sides enclose a triangle. Ribbons above it tuck in behind it; those below
-   * meet their mirror image on the centre line as nested chevrons.
+   * Where a ribbon goes at the end of the page. The two sides frame a V. Upper
+   * ribbons stop where they meet its edge, so their tips step down towards the
+   * centre without touching. Only from `JOIN` down do ribbons reach the centre
+   * line and join their mirror image.
    */
   private closing(y: number, W: number, H: number) {
-    const corner = H * 0.01
-    const apex = H * 0.89
     const run = W / 2 + 12
-    const slope = Math.atan((apex - corner) / run)
-    const top = corner + this.halfWidth / Math.cos(slope)
-    const below = Math.max(0, y - top)
+    const drop = (top: number) => 0.42 + 0.22 * clamp(JOIN - top, -0.6, 0.6)
+    // Height of the ribbon's upper edge at the side of the screen, in screens.
+    let top = y / H
+    for (let i = 0; i < 3; i++) top = (y - this.halfWidth * Math.hypot(1, (drop(top) * H) / run)) / H
+    const fall = drop(top)
     return {
-      y: top + below,
-      // Chevrons sit a little closer together at the centre than at the edge.
-      angle: Math.atan((apex - corner - below * 0.42) / run) / RAD,
+      angle: Math.atan((fall * H) / run) / RAD,
+      /** How far across to the centre line the tip gets; 1 or more is joined. */
+      across: Math.max(0, (top - V_TOP) / (JOIN + 0.42 - V_TOP - fall)),
     }
   }
 
@@ -203,7 +209,7 @@ export class RibbonSimulation {
     // Shorter ribbons show fewer colours, so the bands keep a similar width.
     this.span = 0.8 / (W * (0.46 - 0.01 * narrow) * Math.sqrt(reach))
     // Ribbons run longer where the sides meet: stretch the colours to match.
-    const stretch = W / 2 / Math.cos(this.closing(0, W, H).angle * RAD) / (W * 0.46)
+    const stretch = W / 2 / Math.cos(this.closing(H * 0.55, W, H).angle * RAD) / (W * 0.46)
     this.span /= 1 + (stretch - 1) * arriving
 
     const pointerTarget = f.pointer.active && !f.still ? 1 : 0
@@ -215,9 +221,11 @@ export class RibbonSimulation {
     // Idle: a slow, slight rise and fall.
     const bob = f.still ? 0 : Math.sin(time * 0.9) * 7
 
+    const joinHinge = JOIN * H + this.halfWidth * Math.hypot(1, (0.42 * H) / (W / 2 + 12))
+
     this.sides.forEach((side, sideIndex) => {
       // Stay pointing down at the end of the page, where the two sides join.
-      const wanted = atTop || f.still ? side.home : arriving > 0.6 ? 1 : this.direction
+      const wanted = atTop || f.still ? HOME : arriving > 0.6 ? 1 : this.direction
       if (wanted !== side.pose) {
         side.pose = wanted
         side.sincePose = 0
@@ -226,8 +234,8 @@ export class RibbonSimulation {
 
       if (!f.still) {
         side.offset += scrollPush * 150 * dt
-        // Settle so one ribbon lands exactly on the triangle's edge, with no sliver.
-        const off = this.closing(0, W, H).y + margin - side.offset
+        // Settle so that one ribbon meets its mirror image exactly at the V's point.
+        const off = joinHinge + margin - side.offset
         const nearest = off - Math.round(off / spacing) * spacing
         side.offset += nearest * (1 - Math.exp(-dt * 5 * arriving))
         while (side.offset >= spacing) {
@@ -242,12 +250,13 @@ export class RibbonSimulation {
         }
       }
 
+      if (f.still) side.offset = (joinHinge + margin) % spacing
       this.ripple(side, dt, time, f.still)
 
       const placed = side.ribbons.map((r, i) => {
         const hinge = -margin + side.offset + i * spacing
         const closing = this.closing(hinge, W, H)
-        const y = hinge + (closing.y - hinge) * arriving + bob
+        const y = hinge + bob
 
         // The turn ripples along the fan in the direction of travel.
         const rank = side.pose === 1 ? i : COUNT - 1 - i
@@ -264,7 +273,7 @@ export class RibbonSimulation {
 
         if (!f.still) {
           // A small delay along the fan makes the sway feel soft, not mechanical.
-          // It fades out where the sides join, so the triangle keeps straight edges.
+          // It fades out where the sides join, so the joined ribbons stay level.
           const apart = 1 - arriving
           target += Math.sin(time * 0.9 - i * 0.09 * apart) * (0.9 + 1.7 * apart) + scrollPush * 13
           target = clamp(target, -84, 84)
@@ -308,14 +317,16 @@ export class RibbonSimulation {
         const clear = open + (W * (0.142 - 0.05 * narrow) - open) * tuck
         length = Math.min(length, clear / Math.max(cos, 0.1))
 
-        // End of the page: run past the centre line, where each side is cut off
-        // against its mirror image, so the ribbons join without a seam.
+        // End of the page: stop on the edge of the V, or run past the centre line,
+        // where each side is cut off against its mirror image without a seam.
         if (arriving > 0) {
-          const past = this.halfWidth * 1.4 * Math.abs(Math.sin(r.angle * RAD))
-          const joined = ((W / 2 + 12 + past) / Math.max(cos, 0.1)) * 1.03 * unfurl
+          const corner = this.halfWidth * Math.abs(Math.sin(r.angle * RAD))
+          const joined = smoothstep(0.97, 1, closing.across)
+          const tip = (W / 2 + 12) * Math.min(1, closing.across) - corner
+          const closed = ((tip + corner * 2.4 * joined) / Math.max(cos, 0.1)) * (1 + 0.03 * joined) * unfurl
           // Reach out only once nearly in line, so a turn never sweeps the text.
           const aligned = 1 - smoothstep(5, 16, Math.abs(r.angle - closing.angle))
-          length += (joined - length) * arriving * aligned
+          length += (closed - length) * arriving * aligned
         }
         return { r, y, length: Math.max(1, length) }
       })
@@ -340,7 +351,10 @@ export class RibbonSimulation {
     // Joined ribbons are one chevron: touching either half lifts both.
     if (arriving > 0.9) {
       const touched = Math.max(this.sides[0].touched, this.sides[1].touched)
-      this.sides.forEach((side) => (side.touched = touched))
+      const hinge = -margin + this.sides[0].offset + touched * spacing
+      if (touched >= 0 && this.closing(hinge, W, H).across > 0.97) {
+        this.sides.forEach((side) => (side.touched = touched))
+      }
     }
     this.settled = true
   }
