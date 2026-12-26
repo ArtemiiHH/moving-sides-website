@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { sendPulse } from '../ribbons/pulse'
 import { Arrow } from '../Arrow'
+import { GlowButton } from '../GlowButton'
 
 export function Start() {
   const [email, setEmail] = useState('')
@@ -46,9 +47,9 @@ export function Start() {
                   setState('idle')
                 }}
               />
-              <button className="button" type="submit">
+              <GlowButton>
                 Get started <Arrow />
-              </button>
+              </GlowButton>
             </div>
             {state === 'invalid' && (
               <p className="start-error" id="email-error" role="alert">

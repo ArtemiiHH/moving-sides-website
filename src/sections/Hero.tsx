@@ -1,6 +1,7 @@
 import { motion, type Variants } from 'framer-motion'
 import { Arrow } from '../Arrow'
 import { GlowButton } from '../GlowButton'
+import { gather } from '../ribbons/pulse'
 
 const group: Variants = { show: { transition: { staggerChildren: 0.08, delayChildren: 0.15 } } }
 const rise: Variants = {
@@ -23,7 +24,7 @@ export function Hero() {
           Track every transaction from one dashboard.
         </motion.p>
         <motion.div variants={rise}>
-          <GlowButton href="#payments">
+          <GlowButton href="#payments" onActive={gather}>
             Explore payments <Arrow />
           </GlowButton>
         </motion.div>

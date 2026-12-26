@@ -1,4 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { BorderBeam } from 'border-beam'
 import { animate, useMotionValue } from 'framer-motion'
 
@@ -52,7 +62,8 @@ function beamCss(w: number, h: number) {
   const gradient = `conic-gradient(from var(--beam-angle-{id}),${COLORS.map((c, i) =>
     i ? `${c} var(--glow-${i}-{id})` : `${c} 0deg`,
   ).join(',')},transparent 0)`
-  // Only the edge shows on the line itself; the glow sits behind the opaque button.
+  // The line shows only on the edge. Behind the opaque button sit two glows in the
+  // same moving colours: a tight one, and a wide halo that brightens on hover.
   const ring = `
     background:${gradient};
     -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
@@ -67,24 +78,37 @@ function beamCss(w: number, h: number) {
     [data-beam="{id}"]{overflow:visible;isolation:isolate}
     [data-beam="{id}"][data-active]::after{${ring}
       inset:0;padding:${THICKNESS}px;border-radius:${h / 2}px;opacity:var(--beam-opacity-{id})}
-    [data-beam="{id}"][data-active]::before{display:none}
+    [data-beam="{id}"][data-active]::before{
+      background:${gradient};-webkit-mask:none;mask:none;clip-path:none;box-shadow:none;
+      inset:-5px;border-radius:${h / 2 + 5}px;z-index:-1;filter:blur(20px) saturate(1.3);
+      opacity:calc(var(--beam-opacity-{id}) * var(--halo, .6));transition:opacity .5s}
     [data-beam="{id}"][data-active] [data-beam-bloom]{
       background:${gradient};-webkit-mask:none;mask:none;clip-path:none;
-      inset:-1px;padding:0;border-radius:${h / 2 + 1}px;z-index:-1;filter:blur(6px);
-      opacity:calc(var(--beam-opacity-{id}) * .55)}
+      inset:-2px;padding:0;border-radius:${h / 2 + 2}px;z-index:-1;filter:blur(8px) saturate(1.3);
+      opacity:calc(var(--beam-opacity-{id}) * .9)}
     @media (prefers-reduced-motion:reduce){[data-beam="{id}"][data-active]{animation-play-state:paused,running}}`
 }
 
-/** Black pill link with a line of ribbon colours running around its edge. */
-export function GlowButton({ href, children }: { href: string; children: ReactNode }) {
+interface Props {
+  href?: string
+  /** Called with true while hovered or focused by keyboard, then false. */
+  onActive?: (active: boolean) => void
+  children: ReactNode
+}
+
+/**
+ * Black pill with a line of ribbon colours running around its edge. A link when
+ * given `href`, otherwise the submit button of the form it sits in.
+ */
+export function GlowButton({ href, onActive, children }: Props) {
   const beam = useRef<HTMLDivElement>(null)
-  const link = useRef<HTMLAnchorElement>(null)
+  const pill = useRef<HTMLElement>(null)
   const [size, setSize] = useState({ w: 214, h: 50 })
   const [fast, setFast] = useState(false)
   const speed = useMotionValue(1)
 
   useLayoutEffect(() => {
-    const el = link.current!
+    const el = pill.current!
     const measure = () => {
       const [w, h] = [el.offsetWidth, el.offsetHeight]
       setSize((old) => (old.w === w && old.h === h ? old : { w, h }))
@@ -110,21 +134,32 @@ export function GlowButton({ href, children }: { href: string; children: ReactNo
     return () => controls.stop()
   }, [fast, speed])
 
+  useEffect(() => {
+    if (!fast) return
+    onActive?.(true)
+    return () => onActive?.(false)
+  }, [fast, onActive])
+
   const css = useMemo(() => beamCss(size.w, size.h), [size])
+  const handlers = {
+    className: 'button',
+    onPointerEnter: (e: PointerEvent) => e.pointerType === 'mouse' && setFast(true),
+    onPointerLeave: () => setFast(false),
+    onFocus: (e: FocusEvent<HTMLElement>) => e.currentTarget.matches(':focus-visible') && setFast(true),
+    onBlur: () => setFast(false),
+  }
 
   return (
     <BorderBeam ref={beam} className="glow" size="sm" staticColors duration={LAP} borderRadius={size.h / 2} css={css}>
-      <a
-        ref={link}
-        className="button"
-        href={href}
-        onPointerEnter={(e) => e.pointerType === 'mouse' && setFast(true)}
-        onPointerLeave={() => setFast(false)}
-        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setFast(true)}
-        onBlur={() => setFast(false)}
-      >
-        {children}
-      </a>
+      {href ? (
+        <a ref={pill as Ref<HTMLAnchorElement>} href={href} {...handlers}>
+          {children}
+        </a>
+      ) : (
+        <button ref={pill as Ref<HTMLButtonElement>} type="submit" {...handlers}>
+          {children}
+        </button>
+      )}
     </BorderBeam>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion'
 import { Arrow } from '../Arrow'
+import { Logo } from '../Logo'
 
 const links = [
   ['Payments', '#payments'],
@@ -23,7 +24,7 @@ export function Header() {
     >
       <div className="header-bar">
         <a className="logo" href="#top">
-          ClearCurrent
+          <Logo />
         </a>
         <nav className="nav" aria-label="Main">
           {links.map(([label, href]) => (

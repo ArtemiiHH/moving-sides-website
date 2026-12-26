@@ -71,12 +71,15 @@ export class RibbonSimulation {
   /** 1 while the header has no background of its own. */
   logo = 1
   pointerStrength = 0
+  /** While true, the hero ribbons draw in towards the centre. */
+  gathering = false
 
   private sides: Side[]
   private direction: Pose = 1
   private turnaround = 0
   private lastScroll: number | null = null
   private pulseAge = Infinity
+  private gathered = 0
   private settled = false
 
   constructor() {
@@ -215,6 +218,10 @@ export class RibbonSimulation {
     const pointerTarget = f.pointer.active && !f.still ? 1 : 0
     this.pointerStrength += (pointerTarget - this.pointerStrength) * (1 - Math.exp(-dt * 7))
 
+    // Eased, not sprung: this moves a lot of colour, so it should glide.
+    this.gathered += ((this.gathering && !f.still ? 1 : 0) - this.gathered) * (1 - Math.exp(-dt * 5))
+    const gather = this.gathered * (1 - leaving) * (1 - narrow)
+
     const scrollPush = clamp(f.scrollVelocity / 2600, -1, 1)
     const atTop = f.scrollY < H * 0.1
 
@@ -276,8 +283,10 @@ export class RibbonSimulation {
           // It fades out where the sides join, so the joined ribbons stay level.
           const apart = 1 - arriving
           target += Math.sin(time * 0.9 - i * 0.09 * apart) * (0.9 + 1.7 * apart) + scrollPush * 13
-          target = clamp(target, -84, 84)
-          phase += Math.sin(time * 0.38 + i * 0.09) * 0.035 + r.lift * 0.2
+          target = clamp(target, -84, 84) * (1 - 0.3 * gather)
+          length *= 1 + 0.4 * gather
+          shine += gather * 0.25
+          phase += Math.sin(time * 0.38 + i * 0.09) * 0.035 + r.lift * 0.2 + gather * 0.06
           shine += Math.max(0, r.lift) * 0.5
 
           const wave = Math.exp(-(((this.pulseAge * 26 - rank) / 3.2) ** 2))
@@ -313,7 +322,11 @@ export class RibbonSimulation {
         // Keep the middle of the screen clear, where the headline sits.
         const tipY = (y + Math.sin(r.angle * RAD) * length) / H
         const beside = smoothstep(0.02, 0.2, tipY) * (1 - smoothstep(0.62, 0.9, tipY))
-        const open = W * (0.285 - 0.125 * narrow) + (1 - beside) * W * 0.25
+        const resting = W * (0.285 - 0.125 * narrow) + (1 - beside) * W * 0.25
+        // Gathered, the tips follow the outline of the hero copy: out for the
+        // headline, further in beside the menu above it and the button below.
+        const besideCopy = smoothstep(0.06, 0.2, tipY) * (1 - smoothstep(0.57, 0.7, tipY))
+        const open = resting + (W * (0.37 - 0.08 * besideCopy) - resting) * gather
         const clear = open + (W * (0.142 - 0.05 * narrow) - open) * tuck
         length = Math.min(length, clear / Math.max(cos, 0.1))
 

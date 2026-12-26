@@ -74,10 +74,11 @@ em { font-family: var(--serif); font-weight: 400; font-style: italic; letter-spa
   .button-small:hover .arrow { transform: translate(2px, -2px); }
 }
 
-/* Hero button: the running line itself lives in GlowButton.tsx */
+/* Glowing button: the running line itself lives in GlowButton.tsx */
 .glow { display: inline-block; vertical-align: top; transition: transform 0.2s var(--ease); }
+.glow:hover, .glow:focus-within { --halo: 1; }
 .glow:active { transform: scale(0.97); }
-.glow .button { background: #000; }
+.glow .button { width: 100%; background: #000; }
 .glow .button:active { transform: none; }
 
 /* Header */
@@ -97,10 +98,15 @@ em { font-family: var(--serif); font-weight: 400; font-style: italic; letter-spa
   max-width: 800px;
   margin-top: 12px;
   padding: 9px 9px 9px 24px;
-  background: #fff;
+  background: rgb(255 255 255 / 0.66);
+  -webkit-backdrop-filter: blur(8px) saturate(1.5);
+  backdrop-filter: blur(8px) saturate(1.5);
   box-shadow: 0 0 0 1px rgb(21 21 19 / 0.07), 0 10px 30px -12px rgb(21 21 19 / 0.22);
 }
 .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34em;
   justify-self: start;
   font-size: 28px;
   font-weight: 600;
@@ -109,6 +115,10 @@ em { font-family: var(--serif); font-weight: 400; font-style: italic; letter-spa
   transition: font-size 0.6s var(--ease);
 }
 .header[data-docked='true'] .logo { font-size: 22px; }
+/* Solid while the logo sits on the ribbons, in colour once the bar turns white */
+.logo-mark { flex: none; width: 1.12em; height: 1.12em; }
+.logo-mark path { fill: var(--ink); transition: fill 0.4s; }
+.header[data-docked='true'] .logo-mark path { fill: var(--ribbon); }
 .nav { display: flex; gap: 32px; font-size: 15.5px; font-weight: 500; }
 .nav a { padding: 8px 0; background: linear-gradient(currentColor, currentColor) 0 calc(100% - 7px) / 0 1.5px no-repeat; transition: background-size 0.35s var(--ease); }
 .nav a:hover { background-size: 100% 1.5px; }
@@ -209,6 +219,9 @@ footer { margin-top: 22px; font-size: 14px; color: var(--ink-soft); }
   .start-field input:focus { box-shadow: 0 0 0 3px var(--blue); }
   .start { padding-bottom: 36svh; }
   .start-copy { width: 74vw; }
+}
+@media (max-width: 380px) {
+  .logo-mark { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

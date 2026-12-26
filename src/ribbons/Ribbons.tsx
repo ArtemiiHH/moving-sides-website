@@ -10,7 +10,7 @@ import {
 } from 'framer-motion'
 import { COUNT, fragment, vertex } from './shader'
 import { RibbonSimulation } from './simulation'
-import { onPulse } from './pulse'
+import { onGather, onPulse } from './pulse'
 
 const MAX_DPR = 1.5
 const STEP = 1 / 60
@@ -129,9 +129,13 @@ export function Ribbons() {
     window.addEventListener('pointercancel', leave)
     document.documentElement.addEventListener('pointerleave', leave)
     const offPulse = onPulse(() => sim.current?.pulse())
+    const offGather = onGather((on) => {
+      if (sim.current) sim.current.gathering = on
+    })
 
     return () => {
       offPulse()
+      offGather()
       el.removeEventListener('webglcontextlost', lost)
       el.removeEventListener('webglcontextrestored', start)
       window.removeEventListener('pointermove', move)
